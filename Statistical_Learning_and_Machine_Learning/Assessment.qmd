@@ -1,0 +1,97 @@
+---
+title: "Assessment"
+author: Akshaiyan Babu
+format: pdf
+editor: visual
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+## Introduction
+
+The goal of this analysis is to build a high-fidelity system for a binary classification problem using an engineering dataset. This project is a way to look at how 26 anonymized predictors ($x_1$ to $x_{26}$) link to a target outcome. To turn this collection of data into a reliable model, I have used a hard process of cleaning the data, tuning the parameters, and comparing two different learning philosophies. My aim is to move from a raw set of information to a systematic compendium of predictions that accurately reflect the engineering problem.
+
+```{r}
+library(caret)
+library(randomForest)
+library(kernlab) 
+
+# Load and Clean Data
+load("data_assignment.RData")
+
+if(any(is.na(data))){
+  data <- na.omit(data)
+}
+
+#Preprocessing (Standardisation)
+# We scale the data to keep the system stable
+preProcValues <- preProcess(data[, -1], method = c("center", "scale"))
+train_data <- predict(preProcValues, data)
+train_test <- predict(preProcValues, test)
+```
+
+## Setting up the Validation Framework
+
+To make sure the model is actually learning the patterns and not just memorizing the data, I used a 10-fold cross-validation framework. This works like a self-reflection for the model; it tests its ideas on different parts of the data to see if its logic stays consistent. This systematic approach is important because it gives the model a stable foundation to find the best settings, ensuring the final results are a scientifically plausible representation rather than just a lucky guess.
+
+Before the modeling began, the data needed a level of calibration. I chose to omit any incomplete observations to keep the internal logic of the system stable. I also made a clear decision to standardize the variables. Because we have 26 predictors with different ranges, centering and scaling them ensures that one variable doesn't "outvote" the others just because its numbers are larger. This levels the field, allowing the system to see each predictor for what it actually is and how it improves the prediction of the positive outcome.
+
+```{r}
+# Setting the Framework 
+set.seed(25203646) 
+
+fitControl <- trainControl(method = "cv",
+                           number = 10,
+                           classProbs = TRUE,
+                           summaryFunction = twoClassSummary)
+```
+
+## Model Selection
+
+For this analysis, I chose to work with two distinct Models: Support Vector Machines (SVM) and Random Forest.
+
+I picked the **Support Vector Machine** because it acts like a rigid divider. It looks at the 26 predictors and tries to find the best possible boundary to separate the positive outcomes from the negative ones. By using a radial kernel, I am allowing the model to be flexible, seeing if it can find a non-linear logic in how these engineering variables interact. This is a hard way of looking at the data, but it helps ensure that the separation between classes is as wide and clear as possible.
+
+The **Random Forest** model is a different kind of system. Instead of one boundary, it builds a consensus from many different decision trees to address the non-linear relationships that a single model might miss. To make this system as efficient as possible, I tuned the ‘mtry’ parameter through cross-validation. This ensures we are selecting the best number of predictors to look at when building the trees, focusing on maximizing the Area under the ROC Curve to find the most stable predictive links.
+
+```{r}
+# Model 1: SVM (The Boundary Philosophy)
+# We tune 'sigma' and 'C' automatically using tuneLength
+model1_svm <- train(y ~ ., data = train_data,
+                    method = "svmRadial",
+                    trControl = fitControl,
+                    tuneLength = 5,
+                    metric = "ROC")
+
+# Model 2: Random Forest (The Ensemble Logic)
+rfGrid <- expand.grid(mtry = c(2, 5, 10, 15))
+
+model2_rf <- train(y ~ ., data = train_data,
+                   method = "rf",
+                   trControl = fitControl,
+                   tuneGrid = rfGrid,
+                   metric = "ROC")
+
+# Compare Performance 
+# This gives you the numbers for your "Comparison" section
+results <- resamples(list(SVM = model1_svm, RandomForest = model2_rf))
+summary(results)
+```
+
+## Comparison and Model Selection
+
+After running both models through the 10-fold cross-validation framework, the results provided a clear look at which system handled the engineering data better. As shown in the resampling summary, the **Random Forest** model outperformed the **Support Vector Machine (SVM)** across all key performance metrics. Specifically, the Random Forest achieved a mean ROC of **0.8903**, which suggests a high level of discriminative power compared to the SVM’s **0.8431**.
+
+When we look at the specific links, both models were quite good at catching the positive outcomes, with sensitivities above 90%. However, the real difference was in the specificity. The Random Forest managed a mean specificity of **0.6052**, while the SVM lagged slightly behind at **0.5808**. This tells me that the ensemble logic of the Random Forest is better at filtering out false positives and understanding the "neg" side of the system without losing its accuracy on the "pos" side.
+
+The SVM is a powerful tool, but in this high-dimensional space with 26 predictors, its rigid boundary philosophy seems to struggle with the noise in the data. The Random Forest, by using a consensus of many trees, proved to be a more stable and robust system. Because it consistently provided a more scientifically plausible and accurate representation of the target outcome, I have selected the **Random Forest** as the final model for generating the test predictions.
+
+```{r}
+# Final Predictions
+y_hat <- predict(model2_rf, newdata = train_test)
+p_hat <- predict(model2_rf, newdata = train_test, type = "prob")[, "pos"]
+
+save(y_hat, p_hat, file = "25203646.RData")
+```
